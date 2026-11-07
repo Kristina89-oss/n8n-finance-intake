@@ -1,0 +1,376 @@
+{
+  "id": "wfForm00000000001",
+  "name": "07 Add Sender Form",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "add-sender",
+        "authentication": "basicAuth",
+        "formTitle": "Allow a new sender",
+        "formDescription": "Documents e-mailed from this address will be processed from now on. Takes effect immediately.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Sender email",
+              "fieldType": "email",
+              "requiredField": true,
+              "placeholder": "ap@customer.com"
+            },
+            {
+              "fieldLabel": "Customer code (optional)",
+              "fieldType": "text",
+              "placeholder": "NWG"
+            },
+            {
+              "fieldLabel": "Note (optional)",
+              "fieldType": "text",
+              "placeholder": "Accounts payable team"
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "form-001",
+      "name": "Add sender form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "formauth00000001",
+          "name": "Add sender form login"
+        }
+      },
+      "webhookId": "add-sender"
+    },
+    {
+      "parameters": {
+        "jsCode": "const f = $input.first().json;\nconst email = String(f['Sender email'] || '').trim().toLowerCase();\nconst ok = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);\nreturn [{ json: { ok, email, customer_code: String(f['Customer code (optional)'] || '').trim().toUpperCase(),\n  note: String(f['Note (optional)'] || '').trim(), ts: new Date().toISOString(),\n  message: ok ? email + ' is now an allowed sender.' : 'That does not look like an email address, nothing was changed.' } }];"
+      },
+      "id": "form-002",
+      "name": "Clean input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "form-003",
+      "name": "Valid email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tb4xffsLdtOpuNgp"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "email": "={{ $json.email }}",
+            "customer_code": "={{ $json.customer_code }}",
+            "active": "={{ true }}",
+            "note": "={{ $json.note || 'added via form' }}"
+          },
+          "matchingColumns": [
+            "email"
+          ],
+          "schema": [
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_code",
+              "displayName": "customer_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "active",
+              "displayName": "active",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "note",
+              "displayName": "note",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.email }}"
+            }
+          ]
+        }
+      },
+      "id": "form-004",
+      "name": "Upsert sender",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "EF0cBf9uZB5HaXIc"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $('Clean input').first().json.ts }}",
+            "execution_id": "={{ $execution.id }}",
+            "message_id": "",
+            "sha256": "",
+            "stage": "admin",
+            "level": "info",
+            "event": "sender_added",
+            "detail": "={{ $('Clean input').first().json.email }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ts",
+              "displayName": "ts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sha256",
+              "displayName": "sha256",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "level",
+              "displayName": "level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "form-005",
+      "name": "Audit sender added",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Sender list",
+        "completionMessage": "={{ $('Clean input').first().json.message }}",
+        "options": {}
+      },
+      "id": "form-006",
+      "name": "Done page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.3,
+      "position": [
+        1200,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Add sender form": {
+      "main": [
+        [
+          {
+            "node": "Clean input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean input": {
+      "main": [
+        [
+          {
+            "node": "Valid email?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid email?": {
+      "main": [
+        [
+          {
+            "node": "Upsert sender",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Done page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert sender": {
+      "main": [
+        [
+          {
+            "node": "Audit sender added",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit sender added": {
+      "main": [
+        [
+          {
+            "node": "Done page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "wfError000000001"
+  },
+  "active": false,
+  "versionId": "form-v1"
+}

@@ -1,0 +1,253 @@
+{
+  "id": "wfMetrics00000001",
+  "name": "05 Daily Metrics",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "metrics-001",
+      "name": "Every day 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "EF0cBf9uZB5HaXIc"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "metrics-002",
+      "name": "Audit logs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4bUgrIe2Q5tjDC0w"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "metrics-003",
+      "name": "Exceptions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "01geqtk8jrIhcVg6"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "condition": "eq",
+              "keyValue": "slack_webhook_url"
+            }
+          ]
+        },
+        "returnAll": false,
+        "options": {},
+        "limit": 1
+      },
+      "id": "metrics-004",
+      "name": "Settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const since = Date.now() - 24 * 3600 * 1000;\nconst recent = r => new Date(r.json.ts || r.json.createdAt).getTime() >= since;\nconst audit = $('Audit logs').all().filter(r => r.json.id && recent(r));\nconst exc = $('Exceptions').all().filter(r => r.json.id && recent(r));\nconst count = ev => audit.filter(r => r.json.event === ev).length;\nconst byCode = {};\nfor (const e of exc) byCode[e.json.code] = (byCode[e.json.code] || 0) + 1;\nconst url = ($('Settings').first().json || {}).value || '';\nconst lines = [\n  ':bar_chart: *Finance intake, last 24h*',\n  'files created in API: ' + (count('created') + count('duplicate_409_treated_as_done')),\n  'classified by rules: ' + count('classified_by_rules') + ' | by LLM: ' + count('classified_by_llm'),\n  'duplicate files skipped: ' + count('duplicate_file_hash') + ' | messages skipped: ' + count('message_already_processed'),\n  'senders not allowed: ' + count('sender_not_allowed'),\n  'open exceptions (24h): ' + exc.length + (exc.length ? ' (' + Object.entries(byCode).map(([k, v]) => k + ' x' + v).join(', ') + ')' : ''),\n];\nreturn [{ json: { slack_url: url, text: lines.join('\\n') } }];"
+      },
+      "id": "metrics-005",
+      "name": "Summarise last 24h",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.slack_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "metrics-006",
+      "name": "Webhook set?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slack_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "metrics-007",
+      "name": "Slack summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Every day 08:00": {
+      "main": [
+        [
+          {
+            "node": "Audit logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit logs": {
+      "main": [
+        [
+          {
+            "node": "Exceptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exceptions": {
+      "main": [
+        [
+          {
+            "node": "Settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Settings": {
+      "main": [
+        [
+          {
+            "node": "Summarise last 24h",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarise last 24h": {
+      "main": [
+        [
+          {
+            "node": "Webhook set?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook set?": {
+      "main": [
+        [
+          {
+            "node": "Slack summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "wfError000000001"
+  },
+  "active": false,
+  "versionId": "metrics-v1"
+}

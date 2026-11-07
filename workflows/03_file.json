@@ -1,0 +1,1530 @@
+{
+  "id": "wfFile0000000001",
+  "name": "03 Process File",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "file-001",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.reject }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "file-002",
+      "name": "Rejected earlier?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// SHA-256 of the raw bytes; CSV text is read here, everything else is extracted later.\nconst it = $input.first();\nconst j = it.json;\nconst buf = await this.helpers.getBinaryDataBuffer(0, 'data');\nconst sha = require('crypto').createHash('sha256').update(buf).digest('hex');\nconst text = (j.ext === 'csv' || j.ext === 'txt') ? buf.toString('utf8').slice(0, 20000) : '';\nreturn [{ json: { ...j, sha256: sha, text, trail: [...(j.trail || []), { stage: 'hash', level: 'info', event: 'sha256', detail: sha }] }, binary: it.binary }];"
+      },
+      "id": "file-003",
+      "name": "Hash file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "R8XpADOWX77Zdgqr"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "sha256",
+              "condition": "eq",
+              "keyValue": "={{ $json.sha256 }}"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "done"
+            }
+          ]
+        },
+        "returnAll": false,
+        "options": {},
+        "limit": 1
+      },
+      "id": "file-004",
+      "name": "Get file by hash",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// File-level idempotency: same bytes already processed successfully -> skip, no second record.\nconst ctx = $('Hash file').first();\nconst dup = !!$json.id;\nconst trail = [...ctx.json.trail];\nlet outcome = null;\nif (dup) { outcome = 'skipped_duplicate';\n  trail.push({ stage: 'dedup', level: 'info', event: 'duplicate_file_hash', detail: 'already processed as ' + ($json.filename || '') + ' (message ' + ($json.message_id || '') + ')' }); }\nreturn [{ json: { ...ctx.json, dup, outcome, trail }, binary: ctx.binary }];"
+      },
+      "id": "file-005",
+      "name": "Dup decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.dup }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "file-006",
+      "name": "Duplicate?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1180,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "mE7ujo2o58lgmCwN"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "file-007",
+      "name": "Load rules",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1420,
+        200
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "n3sTbBL2fUhc6Oi0"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "file-008",
+      "name": "Load customers",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1660,
+        200
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Dup decision').first();\nconst bin = ctx.binary ? { ...ctx.binary } : ctx.binary;\nif (bin && ctx.json.ext === 'docx') bin.data = { ...bin.data, mimeType: 'application/zip', fileExtension: 'zip' };  // DOCX is a ZIP container\nreturn [{ json: ctx.json, binary: bin }];"
+      },
+      "id": "file-009",
+      "name": "Restore file",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1900,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "p",
+                    "leftValue": "={{ $json.ext }}",
+                    "rightValue": "pdf",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "pdf"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d",
+                    "leftValue": "={{ $json.ext }}",
+                    "rightValue": "docx",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "docx"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "other"
+        }
+      },
+      "id": "file-010",
+      "name": "Which format?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2140,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "data",
+        "options": {}
+      },
+      "id": "file-011",
+      "name": "Extract PDF text",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        80
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "decompress",
+        "binaryPropertyName": "data",
+        "outputPrefix": "file_"
+      },
+      "id": "file-012",
+      "name": "Unzip DOCX",
+      "type": "n8n-nodes-base.compression",
+      "typeVersion": 1.1,
+      "position": [
+        2400,
+        220
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "let xml = '';\nfor (const item of $input.all()) {\n  for (const [k, b] of Object.entries(item.binary || {})) {\n    if ((b.fileName || '').endsWith('document.xml')) {\n      xml = (await this.helpers.getBinaryDataBuffer(0, k)).toString('utf8');\n    }\n  }\n}\nconst text = xml.replace(/<\\/w:p>/g, '\\n').replace(/<\\/w:tc>/g, ' | ').replace(/<[^>]+>/g, '')\n  .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '\"');\nreturn [{ json: { text } }];"
+      },
+      "id": "file-013",
+      "name": "DOCX text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $('Restore file').first().json;\nreturn [{ json: { text: j.text || '' } }];"
+      },
+      "id": "file-014",
+      "name": "Text passthrough",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Tier 1: deterministic rules from the editable Data Tables (file name, subject alias, CSV header, content fingerprint).\nconst ctx = $('Restore file').first();\nconst j = ctx.json;\nconst text = String($json.text ?? j.text ?? '');\nconst mk = p => (p || '').startsWith('(?i)') ? new RegExp(p.slice(4), 'i') : new RegExp(p);  // table patterns: JS regex, optional (?i) prefix\nconst rules = $('Load rules').all().map(r => r.json).filter(r => r.id && r.active !== false).sort((a, b) => a.priority - b.priority);\nconst customers = $('Load customers').all().map(r => r.json).filter(r => r.id && r.active !== false);\nconst hay = { filename: j.filename || '', subject: j.subject || '', csv_header: j.ext === 'csv' ? (text.split(/\\r?\\n/)[0] || '') : '', content: text };\nlet docType = null, ruleHit = '';\nfor (const r of rules) {\n  let re; try { re = mk(r.pattern); } catch (e) { continue; }\n  const v = hay[r.match_field];\n  if (v && re.test(v)) { docType = r.doc_type; ruleHit = r.match_field + ' ~ ' + r.pattern; break; }\n}\nlet cust = null, custHow = '';\nfor (const c of customers) if (c.account_no && text.includes(c.account_no)) { cust = c.customer_code; custHow = 'account_no in content'; break; }\nif (!cust) for (const c of customers) {\n  if (!c.filename_hint) continue;\n  try { if (mk(c.filename_hint).test(j.filename || '')) { cust = c.customer_code; custHow = 'filename_hint'; break; } } catch (e) {}\n}\nlet ref = (text.match(/(?:Remittance No|Advice No|Reference)\\s*[:#]?\\s*([A-Za-z0-9._\\-]+)/i) || [])[1];\nif (!ref && j.ext === 'csv') { const first = (text.split(/\\r?\\n/)[1] || '').split(',')[0]; if (first) ref = first.replace(/-\\d+$/, ''); }\nif (!ref) ref = 'SHA-' + j.sha256.slice(0, 12);\nconst route = docType && cust ? 'rules' : 'needs_llm';\nconst trail = [...j.trail, { stage: 'tier1', level: 'info', event: route === 'rules' ? 'classified_by_rules' : 'no_confident_rule_match',\n  detail: 'doc_type=' + (docType || '-') + ' (' + (ruleHit || '-') + '), customer=' + (cust || '-') + ' (' + (custHow || '-') + ')' }];\nreturn [{ json: { ...j, text: text.slice(0, 6000), doc_type: docType, customer_code: cust, reference: ref, route,\n  confidence: route === 'rules' ? 1 : 0, trail }, binary: ctx.binary }];"
+      },
+      "id": "file-015",
+      "name": "Tier 1 rules",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "rules",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "file-016",
+      "name": "Rules matched?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3120,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Tier 2: strict structured output; unknown stays unknown, never guessed.\nconst it = $input.first();\nconst j = it.json, s = j.settings;\nconst customers = $('Load customers').all().map(r => r.json).filter(r => r.id);\nconst types = ['remittance', 'deduction_report', 'statement', 'unknown'];\nconst prompt = 'You classify finance back-office documents (remittance advices, deduction reports, statements of account) for a vendor.\\n' +\n  'Return JSON only. doc_type must be one of: ' + types.join(', ') + '. Use \"unknown\" if the document is none of these or you are not sure.\\n' +\n  'customer_code must be one of: ' + customers.map(c => c.customer_code + ' (' + c.name + ', account ' + c.account_no + ')').join('; ') +\n  ', or \"UNKNOWN\". Never guess: if the customer is not clearly printed in the document, answer UNKNOWN.\\n' +\n  'confidence is your honest 0..1 certainty. reference is the document/remittance number printed on it, or \"\".\\n' +\n  'File name: ' + j.filename + '\\nEmail subject: ' + j.subject + '\\n';\nconst parts = [{ text: prompt }];\nif (j.ext === 'jpg' || j.ext === 'jpeg') {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  parts.push({ inline_data: { mime_type: 'image/jpeg', data: buf.toString('base64') } });\n} else if (j.ext === 'pdf' && !String(j.text).trim()) {\n  const buf = await this.helpers.getBinaryDataBuffer(0, 'data');\n  parts.push({ inline_data: { mime_type: 'application/pdf', data: buf.toString('base64') } });\n} else parts.push({ text: 'Document text:\\n' + String(j.text).slice(0, 6000) });\nconst body = { contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, responseMimeType: 'application/json',\n  responseSchema: { type: 'OBJECT', required: ['doc_type', 'customer_code', 'confidence', 'reference'], properties: {\n    doc_type: { type: 'STRING', enum: types }, customer_code: { type: 'STRING' }, confidence: { type: 'NUMBER' }, reference: { type: 'STRING' } } } } };\nconst model = s.llm_model || 'gemini-2.5-flash';\nreturn [{ json: { ...j, llm_url: 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', llm_body: body }, binary: it.binary }];"
+      },
+      "id": "file-017",
+      "name": "Build LLM request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3360,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.llm_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.llm_body) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "file-018",
+      "name": "Gemini classify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3600,
+        340
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "geminikey0000001",
+          "name": "Gemini API key"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Strict validation: schema, known customer, confidence >= threshold. Otherwise an exception, not a guess.\nconst ctx = $('Build LLM request').first();\nconst j = { ...ctx.json }; delete j.llm_body; delete j.llm_url;\nconst customers = $('Load customers').all().map(r => r.json).filter(r => r.id);\nconst th = Number(j.settings.llm_confidence_threshold || 0.85);\nlet p = null, err = '';\ntry { p = JSON.parse($json.candidates?.[0]?.content?.parts?.[0]?.text); }\ncatch (e) { err = String($json.error?.message || $json.error || ($json.candidates ? 'unparsable answer' : 'no answer')); }\nconst trail = [...j.trail];\nconst ok = p && ['remittance', 'deduction_report', 'statement'].includes(p.doc_type)\n  && customers.some(c => c.customer_code === p.customer_code) && Number(p.confidence) >= th;\nif (ok) {\n  trail.push({ stage: 'tier2', level: 'info', event: 'classified_by_llm', detail: p.doc_type + '/' + p.customer_code + ' conf=' + p.confidence });\n  const ref = /^[A-Za-z0-9._\\-]{4,}$/.test(p.reference || '') ? p.reference : j.reference;\n  return [{ json: { ...j, doc_type: p.doc_type, customer_code: p.customer_code, route: 'llm', confidence: Number(p.confidence), reference: ref, trail, outcome: null } }];\n}\nconst code = p ? 'low_confidence' : 'llm_unavailable';\nconst detail = p ? 'LLM said ' + JSON.stringify(p) + ' (threshold ' + th + ')' : err;\ntrail.push({ stage: 'tier2', level: 'warn', event: code, detail });\nreturn [{ json: { ...j, outcome: 'exception', exception: { code, severity: code === 'llm_unavailable' ? 'high' : 'medium', detail }, trail } }];"
+      },
+      "id": "file-019",
+      "name": "Validate LLM answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3840,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.outcome }}",
+              "rightValue": "exception",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "file-020",
+      "name": "LLM accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4080,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $input.first().json;\nconst s = j.settings;\nreturn [{ json: { ...j, api_url: String(s.api_base_url).replace(/\\/$/, '') + '/v1/documents',\n  api_body: { ref: j.reference, type: j.doc_type, customer: j.customer_code, sha256: j.sha256, filename: j.filename,\n              message_id: j.message_id, source: j.origin } } }];"
+      },
+      "id": "file-021",
+      "name": "Prepare API call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.api_url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.sha256 }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.api_body) }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "file-022",
+      "name": "POST to API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4560,
+        200
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "mockapitoken0001",
+          "name": "Mock API token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Error classification: 2xx ok | 409 duplicate = already done | 429/5xx retry with backoff | 400/401/403 stop and raise.\nconst j = { ...$('Prepare API call').first().json };\nconst status = $json.statusCode, body = $json.body || {};\nconst attempt = $runIndex, max = Number(j.settings.api_max_retries || 3), base = Number(j.settings.api_backoff_seconds || 2);\nconst trail = [...j.trail];\nconst ex = (code, severity, detail) => ({ ...j, outcome: 'exception', exception: { code, severity, detail }, trail: [...trail, { stage: 'api', level: 'error', event: code, detail }] });\nlet out;\nif (status === 200 || status === 201) {\n  out = { ...j, outcome: 'done', api_record_id: body.id || '', trail: [...trail, { stage: 'api', level: 'info', event: 'created', detail: 'record ' + body.id + ' after ' + (attempt + 1) + ' attempt(s)' }] };\n} else if (status === 409) {\n  out = { ...j, outcome: 'done', api_record_id: body.id || '', trail: [...trail, { stage: 'api', level: 'info', event: 'duplicate_409_treated_as_done', detail: 'record ' + body.id }] };\n} else if (status === 429 || status >= 500 || status === undefined) {\n  if (attempt < max) {\n    const ra = Number($json.headers?.['retry-after']);\n    out = { ...j, outcome: 'retry', wait_s: ra > 0 ? ra : base * Math.pow(2, attempt) };\n  } else out = ex('retries_exhausted', 'high', 'API still returned ' + status + ' after ' + (attempt + 1) + ' attempts');\n} else if (status === 401) out = ex('api_unauthorized', 'high', 'API returned 401: token missing/expired - stop and alert');\nelse if (status === 403) out = ex('api_forbidden', 'high', 'API returned 403: token lacks permission');\nelse out = ex('api_rejected_' + status, 'medium', 'API returned ' + status + ': ' + JSON.stringify(body).slice(0, 300));\nreturn [{ json: out }];"
+      },
+      "id": "file-023",
+      "name": "Classify API result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4800,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.outcome }}",
+              "rightValue": "retry",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "file-024",
+      "name": "Retry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        5040,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": "={{ $json.wait_s }}",
+        "unit": "seconds"
+      },
+      "id": "file-025",
+      "name": "Backoff wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        5040,
+        380
+      ],
+      "webhookId": "2b6c1d0e-8f3a-4e57-b1c9-0d4e5f6a7b8c"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Common sink: turns the item's trail / exception / outcome into rows for the three result tables.\nconst j = $input.first().json;\n// Plain-language alert text for people (code and technical detail only in the last line).\nconst HUMAN = {\n  low_confidence: ['Document not recognised', 'This file is not one of the document types we process (remittance advice, statement of account, deduction report), or the customer could not be identified. Nothing was sent to the finance system.', 'Open the file. If it is a real finance document, make sure the customer exists in the Customers table, then forward the e-mail again.'],\n  llm_unavailable: ['Automatic classification was unavailable', 'The AI classifier did not answer, so this document could not be checked. It was not guessed and nothing was sent to the finance system.', 'Forward the e-mail again in a few minutes.'],\n  unsupported_format: ['File type not supported', 'Only PDF, CSV, DOCX, JPG and ZIP files are accepted. The file was ignored.', 'Ask the sender to resend the document in a supported format.'],\n  file_too_large: ['File is too large', 'The file is bigger than the allowed size and was not processed.', 'Ask the sender to split or compress it.'],\n  nested_archive: ['ZIP inside a ZIP', 'Archives inside archives are rejected for safety, so nothing from this archive was processed.', 'Ask the sender to send a single-level ZIP or the files separately.'],\n  invalid_archive: ['ZIP could not be opened', 'The archive is damaged or empty, so nothing from it was processed.', 'Ask the sender to create the archive again and resend it.'],\n  archive_too_large: ['ZIP has too many files', 'The archive has more files than allowed, so nothing from it was processed.', 'Ask the sender to split it into smaller archives.'],\n  api_unauthorized: ['Finance system refused our login', 'The access token for the finance system is missing or expired (HTTP 401). Nothing can be delivered until this is fixed.', 'Renew the API token in the n8n credential \"Mock API token\", then forward the e-mail again.'],\n  api_forbidden: ['Finance system denied permission', 'Our access token is valid but not allowed to create records (HTTP 403).', 'Ask the finance system administrator to grant write permission to the token.'],\n  retries_exhausted: ['Finance system is not answering', 'The finance system kept failing or rate-limiting after several automatic retries, so the document was not delivered.', 'Check the finance system status, then forward the e-mail again.'],\n};\nfunction humanText(j) {\n  const c = j.exception.code;\n  let h = HUMAN[c];\n  if (!h && c.startsWith('api_rejected')) h = ['Finance system rejected the document', 'The finance system refused this record (' + c.replace('api_rejected_', 'HTTP ') + '). It will not be retried automatically.', 'Check the document against the finance system rules, correct it and resend.'];\n  if (!h) h = ['Problem while processing a document', String(j.exception.detail || ''), 'Open the execution in n8n for details.'];\n  let seen = '';\n  if (c === 'low_confidence') {\n    const dt = (/\"doc_type\":\"([^\"]*)\"/.exec(j.exception.detail) || [])[1] || 'unknown';\n    const ref = (/\"reference\":\"([^\"]*)\"/.exec(j.exception.detail) || [])[1];\n    const cf = (/\"confidence\":([0-9.]+)/.exec(j.exception.detail) || [])[1];\n    seen = (cf ? '*AI confidence:* ' + Math.round(100 * Number(cf)) + '% in its answer (a document is accepted only with a known type and customer, at least ' + Math.round(100 * Number((j.settings || {}).llm_confidence_threshold || 0.85)) + '%)\\n' : '') + '*What the AI saw:* ' + (dt === 'unknown' ? 'a document that is not a remittance, statement or deduction report' : 'a ' + dt.replace('_', ' ') + ' for an unknown customer') + (ref ? ' (reference ' + ref + ')' : '');\n  }\n  const icon = j.exception.severity === 'high' ? ':rotating_light:' : ':warning:';\n  return [icon + ' *' + h[0] + '*', '*File:* ' + (j.filename || '-'), '*From:* ' + (j.sender || '-') + (j.subject ? '   *Subject:* ' + j.subject : ''),\n    '*What happened:* ' + h[1], seen, '*What to do:* ' + h[2], '_Technical: ' + c + ', execution ' + $execution.id + '_'].filter(Boolean).join('\\n');\n}\n\nfunction confText(j) {\n  const thr = Math.round(100 * Number((j.settings || {}).llm_confidence_threshold || 0.85));\n  return j.route === 'llm' ? Math.round(100 * (j.confidence || 0)) + '% (AI classifier, minimum required ' + thr + '%)' : '100% (matched by explicit rules)';\n}\nfunction okText(j) {\n  const names = { remittance: 'Remittance advice', deduction_report: 'Deduction report', statement: 'Statement of account' };\n  let cust = null;\n  try { cust = $('Load customers').all().map(r => r.json).find(c => c.customer_code === j.customer_code); } catch (e) {}\n  const who = j.customer_code ? (cust ? cust.name + ' (' + j.customer_code + ')' : j.customer_code) : '-';\n  const from = '*From:* ' + (j.sender || '-') + (j.subject ? '   *Subject:* ' + j.subject : '');\n  if (j.outcome === 'skipped_duplicate') return [':information_source: *Duplicate document skipped*', '*File:* ' + (j.filename || '-'), from,\n    '*What happened:* This exact file was already processed before, so it was not sent to the finance system a second time.', '_Technical: duplicate_file_hash_'].join('\\n');\n  const how = j.route === 'llm' ? 'recognised by the AI classifier (confidence ' + Math.round(100 * (j.confidence || 0)) + '%)' : 'recognised by the standard rules';\n  return [':white_check_mark: *' + (names[j.doc_type] || 'Document') + ' processed*', '*Customer:* ' + who, '*Confidence:* ' + confText(j), '*File:* ' + (j.filename || '-'), from,\n    '*Result:* record ' + (j.api_record_id || '-') + ' created in the finance system (' + how + ').'].join('\\n');\n}\nconst ts = new Date().toISOString();\nconst common = { execution_id: String($execution.id), message_id: j.message_id || '', sha256: j.sha256 || '' };\nconst trail = [...(j.trail || [])];\nif (!trail.length) trail.push({ stage: 'file', level: 'info', event: 'finished', detail: j.outcome || '' });\nconst rows = trail.map(t => ({ json: { _table: 'audit_logs', row: { ts, ...common, stage: t.stage, level: t.level, event: t.event, detail: String(t.detail || '').slice(0, 1000) } } }));\nif (j.exception) rows.push({ json: { _table: 'exceptions', slack_url: (j.settings || {}).slack_webhook_url || '', slack_text: j.exception ? humanText(j) : '',\n  row: { ts, ...common, filename: j.filename || '', code: j.exception.code, severity: j.exception.severity || 'medium', detail: String(j.exception.detail || '').slice(0, 1000), status: 'open' } } });\nif (j.outcome === 'done' || j.outcome === 'skipped_duplicate') rows.push({ json: { _table: 'notify', slack_url: (j.settings || {}).slack_webhook_url || '',\n  slack_text: String((j.settings || {}).slack_notify_success).toLowerCase() === 'false' ? '' : okText(j) } });\nif (j.outcome === 'done') rows.push({ json: { _table: 'processed_files',\n  row: { sha256: j.sha256, message_id: j.message_id, filename: j.filename, doc_type: j.doc_type, customer_code: j.customer_code,\n         route: j.route, confidence: j.confidence ?? 1, api_record_id: j.api_record_id || '', status: 'done' } } });\nreturn rows;"
+      },
+      "id": "file-026",
+      "name": "Finalize",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5300,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "audit_logs",
+                    "leftValue": "={{ $json._table }}",
+                    "rightValue": "audit_logs",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "audit_logs"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "exceptions",
+                    "leftValue": "={{ $json._table }}",
+                    "rightValue": "exceptions",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "exceptions"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "processed_files",
+                    "leftValue": "={{ $json._table }}",
+                    "rightValue": "processed_files",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "processed_files"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "notify",
+                    "leftValue": "={{ $json._table }}",
+                    "rightValue": "notify",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "notify"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "file-027",
+      "name": "Which table?",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        5540,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "EF0cBf9uZB5HaXIc"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $json.row.ts }}",
+            "execution_id": "={{ $json.row.execution_id }}",
+            "message_id": "={{ $json.row.message_id }}",
+            "sha256": "={{ $json.row.sha256 }}",
+            "stage": "={{ $json.row.stage }}",
+            "level": "={{ $json.row.level }}",
+            "event": "={{ $json.row.event }}",
+            "detail": "={{ $json.row.detail }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ts",
+              "displayName": "ts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sha256",
+              "displayName": "sha256",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "level",
+              "displayName": "level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "file-028",
+      "name": "Insert audit",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4bUgrIe2Q5tjDC0w"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $json.row.ts }}",
+            "execution_id": "={{ $json.row.execution_id }}",
+            "message_id": "={{ $json.row.message_id }}",
+            "filename": "={{ $json.row.filename }}",
+            "sha256": "={{ $json.row.sha256 }}",
+            "code": "={{ $json.row.code }}",
+            "severity": "={{ $json.row.severity }}",
+            "detail": "={{ $json.row.detail }}",
+            "status": "={{ $json.row.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ts",
+              "displayName": "ts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filename",
+              "displayName": "filename",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sha256",
+              "displayName": "sha256",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "code",
+              "displayName": "code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "file-029",
+      "name": "Insert exception",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5800,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "R8XpADOWX77Zdgqr"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "sha256": "={{ $json.row.sha256 }}",
+            "message_id": "={{ $json.row.message_id }}",
+            "filename": "={{ $json.row.filename }}",
+            "doc_type": "={{ $json.row.doc_type }}",
+            "customer_code": "={{ $json.row.customer_code }}",
+            "route": "={{ $json.row.route }}",
+            "confidence": "={{ $json.row.confidence }}",
+            "api_record_id": "={{ $json.row.api_record_id }}",
+            "status": "={{ $json.row.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "sha256",
+              "displayName": "sha256",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filename",
+              "displayName": "filename",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "doc_type",
+              "displayName": "doc_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_code",
+              "displayName": "customer_code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "route",
+              "displayName": "route",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "api_record_id",
+              "displayName": "api_record_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "file-030",
+      "name": "Insert file",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        5800,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Real-time alert for every exception (skipped silently when no webhook URL is configured in Settings).\nconst src = $('Finalize').all().find(i => i.json._table === 'exceptions');\nif (!src || !src.json.slack_url) return [];\nreturn [{ json: { slack_url: src.json.slack_url, text: src.json.slack_text } }];"
+      },
+      "id": "file-031",
+      "name": "Slack text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6040,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slack_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "file-032",
+      "name": "Slack alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        6280,
+        120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Good-news message for every processed document (switch off with settings.slack_notify_success = false).\nconst src = $('Finalize').all().find(i => i.json._table === 'notify');\nif (!src || !src.json.slack_url || !src.json.slack_text) return [];\nreturn [{ json: { slack_url: src.json.slack_url, text: src.json.slack_text } }];"
+      },
+      "id": "file-033",
+      "name": "Success text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        6040,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Rejected earlier?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejected earlier?": {
+      "main": [
+        [
+          {
+            "node": "Finalize",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Hash file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hash file": {
+      "main": [
+        [
+          {
+            "node": "Get file by hash",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get file by hash": {
+      "main": [
+        [
+          {
+            "node": "Dup decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dup decision": {
+      "main": [
+        [
+          {
+            "node": "Duplicate?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Duplicate?": {
+      "main": [
+        [
+          {
+            "node": "Finalize",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Load rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load rules": {
+      "main": [
+        [
+          {
+            "node": "Load customers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load customers": {
+      "main": [
+        [
+          {
+            "node": "Restore file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore file": {
+      "main": [
+        [
+          {
+            "node": "Which format?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which format?": {
+      "main": [
+        [
+          {
+            "node": "Extract PDF text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Unzip DOCX",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Text passthrough",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract PDF text": {
+      "main": [
+        [
+          {
+            "node": "Tier 1 rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unzip DOCX": {
+      "main": [
+        [
+          {
+            "node": "DOCX text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DOCX text": {
+      "main": [
+        [
+          {
+            "node": "Tier 1 rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text passthrough": {
+      "main": [
+        [
+          {
+            "node": "Tier 1 rules",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tier 1 rules": {
+      "main": [
+        [
+          {
+            "node": "Rules matched?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rules matched?": {
+      "main": [
+        [
+          {
+            "node": "Prepare API call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build LLM request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build LLM request": {
+      "main": [
+        [
+          {
+            "node": "Gemini classify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini classify": {
+      "main": [
+        [
+          {
+            "node": "Validate LLM answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate LLM answer": {
+      "main": [
+        [
+          {
+            "node": "LLM accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "LLM accepted?": {
+      "main": [
+        [
+          {
+            "node": "Prepare API call",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare API call": {
+      "main": [
+        [
+          {
+            "node": "POST to API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "POST to API": {
+      "main": [
+        [
+          {
+            "node": "Classify API result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify API result": {
+      "main": [
+        [
+          {
+            "node": "Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry?": {
+      "main": [
+        [
+          {
+            "node": "Backoff wait",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Finalize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Backoff wait": {
+      "main": [
+        [
+          {
+            "node": "POST to API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Finalize": {
+      "main": [
+        [
+          {
+            "node": "Which table?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Which table?": {
+      "main": [
+        [
+          {
+            "node": "Insert audit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert exception",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Insert file",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Success text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success text": {
+      "main": [
+        [
+          {
+            "node": "Slack alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert exception": {
+      "main": [
+        [
+          {
+            "node": "Slack text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack text": {
+      "main": [
+        [
+          {
+            "node": "Slack alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "wfError000000001"
+  },
+  "active": false,
+  "versionId": "file-v1"
+}

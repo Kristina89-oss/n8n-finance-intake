@@ -1,0 +1,7 @@
+deploy/.n8n_api_key
+deploy/.env
+.env
+generator/out/
+deploy/.harness_token
+deploy/.form_password
+.n8n_login

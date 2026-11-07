@@ -1,0 +1,279 @@
+{
+  "id": "wfError000000001",
+  "name": "04 Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "error-001",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $('Error Trigger').first().json;\nreturn [{ json: { ts: new Date().toISOString(), execution_id: String(e.execution?.id || ''), message_id: '',\n  filename: e.workflow?.name || '', sha256: '', code: 'workflow_error', severity: 'high',\n  detail: ((() => { const er = e.execution?.error; return (er && (er.message || (typeof er === 'string' ? er : ''))) || JSON.stringify(e).slice(0, 500); })() + ' @ ' + (e.execution?.lastNodeExecuted || '?')).slice(0, 1000), status: 'open' } }];"
+      },
+      "id": "error-002",
+      "name": "Build exception row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "01geqtk8jrIhcVg6"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "key",
+              "condition": "eq",
+              "keyValue": "slack_webhook_url"
+            }
+          ]
+        },
+        "returnAll": false,
+        "options": {},
+        "limit": 1
+      },
+      "id": "error-003",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4bUgrIe2Q5tjDC0w"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $json.ts }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "message_id": "={{ $json.message_id }}",
+            "filename": "={{ $json.filename }}",
+            "sha256": "={{ $json.sha256 }}",
+            "code": "={{ $json.code }}",
+            "severity": "={{ $json.severity }}",
+            "detail": "={{ $json.detail }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ts",
+              "displayName": "ts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filename",
+              "displayName": "filename",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sha256",
+              "displayName": "sha256",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "code",
+              "displayName": "code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "error-004",
+      "name": "Insert exception",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const url = ($('Load settings').first().json || {}).value || '';\nif (!url) return [];\nconst r = $json;\nconst ex = $('Error Trigger').first().json;\nreturn [{ json: { slack_url: url, text: [':rotating_light: *An automation failed unexpectedly*', '*Workflow:* ' + (ex.workflow?.name || r.filename), '*Step:* ' + (ex.execution?.lastNodeExecuted || 'unknown'), '*What happened:* ' + r.detail.split(' @ ')[0], '*What to do:* Open execution ' + r.execution_id + ' in n8n (Executions) to see the failing step. Documents already processed are safe; unprocessed e-mails can be forwarded again.', '_Technical: workflow_error_'].join('\\n') } }];"
+      },
+      "id": "error-005",
+      "name": "Slack text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slack_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "error-006",
+      "name": "Slack alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Build exception row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build exception row": {
+      "main": [
+        [
+          {
+            "node": "Insert exception",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert exception": {
+      "main": [
+        [
+          {
+            "node": "Slack text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack text": {
+      "main": [
+        [
+          {
+            "node": "Slack alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "versionId": "error-v1"
+}

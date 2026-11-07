@@ -1,0 +1,97 @@
+{
+  "id": "wfIntake00000001",
+  "name": "01 Intake (IMAP)",
+  "nodes": [
+    {
+      "parameters": {
+        "mailbox": "INBOX",
+        "postProcessAction": "read",
+        "format": "resolved",
+        "dataPropertyAttachmentsPrefixName": "attachment_",
+        "options": {
+          "customEmailConfig": "[\"UNSEEN\"]",
+          "forceReconnect": 60
+        }
+      },
+      "id": "intake-001",
+      "name": "Email Trigger (IMAP)",
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "imap": {
+          "id": "tBPU10O2Y45MGAf2",
+          "name": "IMAP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normalises an IMAP item or a harness webhook item into one message record (+ binary attachments).\nconst out = [];\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  const b = (j.body && typeof j.body === 'object' && !j.from) ? j.body : j;\n  const bin = item.binary || {};\n  const fromRaw = b.from?.value?.[0]?.address || b.from?.address || (typeof b.from === 'string' ? b.from : '') || b.sender || '';\n  const m = String(fromRaw).match(/<([^>]+)>/);\n  const sender = (m ? m[1] : String(fromRaw)).trim().toLowerCase();\n  const subject = String(b.subject || '');\n  const when = new Date(b.date || b.received_at || Date.now());\n  const received = isNaN(when) ? new Date().toISOString() : when.toISOString();\n  let mid = b.messageId || b.message_id || b.headers?.['message-id'] || '';\n  if (!mid) mid = 'synthetic:' + sender + '|' + subject + '|' + received;\n  out.push({ json: { message_id: String(mid).trim(), sender, subject, received_at: received,\n                     attachment_count: Object.keys(bin).length }, binary: bin });\n}\nreturn out;"
+      },
+      "id": "intake-002",
+      "name": "Normalize message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "wfMessage0000001",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "intake-003",
+      "name": "Process message",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        520,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Email Trigger (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Normalize message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize message": {
+      "main": [
+        [
+          {
+            "node": "Process message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "wfError000000001"
+  },
+  "active": false,
+  "versionId": "intake-v1"
+}

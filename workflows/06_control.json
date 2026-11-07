@@ -1,0 +1,443 @@
+{
+  "id": "wfControl00000001",
+  "name": "06 Harness control",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "harness-report",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "control-001",
+      "name": "Report webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "harnessauth00001",
+          "name": "Harness webhook token"
+        }
+      },
+      "webhookId": "a1b2c3d4-0001-4000-8000-000000000001"
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LKnaWgZb5xEZkMkV"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "control-002",
+      "name": "Read processed_messages",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "R8XpADOWX77Zdgqr"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "control-003",
+      "name": "Read processed_files",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "EF0cBf9uZB5HaXIc"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "control-004",
+      "name": "Read audit_logs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4bUgrIe2Q5tjDC0w"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "control-005",
+      "name": "Read exceptions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const rows = n => $(n).all().map(r => r.json).filter(r => r.id);\nreturn [{ json: { processed_messages: rows('Read processed_messages'), processed_files: rows('Read processed_files'),\n  audit_logs: rows('Read audit_logs'), exceptions: rows('Read exceptions') } }];"
+      },
+      "id": "control-006",
+      "name": "Assemble report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "harness-reset",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "control-007",
+      "name": "Reset webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "harnessauth00001",
+          "name": "Harness webhook token"
+        }
+      },
+      "webhookId": "a1b2c3d4-0002-4000-8000-000000000002"
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LKnaWgZb5xEZkMkV"
+        }
+      },
+      "id": "control-008",
+      "name": "Clear processed_messages",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "R8XpADOWX77Zdgqr"
+        }
+      },
+      "id": "control-009",
+      "name": "Clear processed_files",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        480,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "EF0cBf9uZB5HaXIc"
+        }
+      },
+      "id": "control-010",
+      "name": "Clear audit_logs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4bUgrIe2Q5tjDC0w"
+        }
+      },
+      "id": "control-011",
+      "name": "Clear exceptions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        960,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://mock-api:8080/_reset",
+        "options": {}
+      },
+      "id": "control-012",
+      "name": "Reset mock API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        300
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "harness-clear-hashes",
+        "authentication": "headerAuth",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "control-013",
+      "name": "Clear hashes webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        600
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "harnessauth00001",
+          "name": "Harness webhook token"
+        }
+      },
+      "webhookId": "a1b2c3d4-0003-4000-8000-000000000003"
+    },
+    {
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "R8XpADOWX77Zdgqr"
+        }
+      },
+      "id": "control-014",
+      "name": "Clear processed_files only",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        600
+      ],
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "Report webhook": {
+      "main": [
+        [
+          {
+            "node": "Read processed_messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read processed_messages": {
+      "main": [
+        [
+          {
+            "node": "Read processed_files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read processed_files": {
+      "main": [
+        [
+          {
+            "node": "Read audit_logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read audit_logs": {
+      "main": [
+        [
+          {
+            "node": "Read exceptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read exceptions": {
+      "main": [
+        [
+          {
+            "node": "Assemble report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset webhook": {
+      "main": [
+        [
+          {
+            "node": "Clear processed_messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear processed_messages": {
+      "main": [
+        [
+          {
+            "node": "Clear processed_files",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear processed_files": {
+      "main": [
+        [
+          {
+            "node": "Clear audit_logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear audit_logs": {
+      "main": [
+        [
+          {
+            "node": "Clear exceptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear exceptions": {
+      "main": [
+        [
+          {
+            "node": "Reset mock API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear hashes webhook": {
+      "main": [
+        [
+          {
+            "node": "Clear processed_files only",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "versionId": "control-v1"
+}

@@ -1,0 +1,41 @@
+# Isolated demo stack: own network, own volume, pinned n8n, nothing exposed to the internet.
+# n8n UI is reachable only on the server's 127.0.0.1:5679 (use an SSH tunnel).
+name: n8n-demo
+
+services:
+  # Service name is NOT 'n8n' on purpose: the clinic's Caddy shares a network with this stack and the clinic
+  # stack already owns the DNS alias 'n8n' there.
+  demo-n8n:
+    image: docker.n8n.io/n8nio/n8n:2.44.7
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5679:5678"
+    env_file: .env            # N8N_ENCRYPTION_KEY lives here (chmod 600)
+    environment:
+      - TZ=UTC
+      - GENERIC_TIMEZONE=UTC
+      - N8N_SECURE_COOKIE=false            # plain http through the SSH tunnel
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_VERSION_NOTIFICATIONS_ENABLED=false
+      - N8N_PERSONALIZATION_ENABLED=false
+      - WEBHOOK_URL=https://demo.example.com/
+      - N8N_PROXY_HOPS=1
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto   # Code node: SHA-256 of attachments
+      - EXECUTIONS_DATA_SAVE_ON_ERROR=all  # demo needs full execution history for audit/screenshots
+      - EXECUTIONS_DATA_SAVE_ON_SUCCESS=all
+      - EXECUTIONS_DATA_PRUNE=true
+      - EXECUTIONS_DATA_MAX_AGE=336
+    volumes:
+      - n8n_data:/home/node/.n8n
+    mem_limit: 700m
+
+  mock-api:
+    image: python:3.12-slim
+    restart: unless-stopped
+    command: ["python", "/app/server.py"]
+    volumes:
+      - ./mock_api:/app:ro
+    mem_limit: 100m
+
+volumes:
+  n8n_data:

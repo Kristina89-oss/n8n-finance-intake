@@ -1,0 +1,1202 @@
+{
+  "id": "wfMessage0000001",
+  "name": "02 Process Message",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "message-001",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "01geqtk8jrIhcVg6"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "message-002",
+      "name": "Load settings",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const base = $('Start').first();\nconst settings = {};\nfor (const r of $('Load settings').all()) if (r.json.key) settings[r.json.key] = r.json.value;\nreturn [{ json: { ...base.json, settings }, binary: base.binary }];"
+      },
+      "id": "message-003",
+      "name": "Restore msg",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LKnaWgZb5xEZkMkV"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "message_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.message_id }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "options": {},
+        "limit": 1
+      },
+      "id": "message-004",
+      "name": "Get message row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Message-level idempotency: a message already finished is never processed twice.\n// A row stuck in 'processing' (crashed run) is picked up again; file-level hashes protect the rest.\nconst ctx = $('Restore msg').first();\nconst row = $json.id ? $json : null;\nconst skip = !!row && ['done', 'done_with_exceptions'].includes(row.status);\nconst trail = skip ? [{ stage: 'intake', level: 'info', event: 'message_already_processed', detail: 'status=' + row.status }] : [];\nreturn [{ json: { ...ctx.json, skip, claim_exists: !!row, trail }, binary: ctx.binary }];"
+      },
+      "id": "message-005",
+      "name": "Message decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "message-006",
+      "name": "Already processed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tb4xffsLdtOpuNgp"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "email",
+              "condition": "eq",
+              "keyValue": "={{ $json.sender }}"
+            }
+          ]
+        },
+        "returnAll": false,
+        "options": {},
+        "limit": 1
+      },
+      "id": "message-007",
+      "name": "Get sender",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Message decision').first();\nconst allowed = !!$json.id && $json.active !== false;\nconst trail = allowed ? [] : [{ stage: 'intake', level: 'warn', event: 'sender_not_allowed', detail: ctx.json.sender }];\nreturn [{ json: { ...ctx.json, allowed, msg_status: allowed ? 'processing' : 'ignored_sender', trail }, binary: ctx.binary }];"
+      },
+      "id": "message-008",
+      "name": "Sender decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LKnaWgZb5xEZkMkV"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "message_id": "={{ $json.message_id }}",
+            "received_at": "={{ $json.received_at }}",
+            "sender": "={{ $json.sender }}",
+            "subject": "={{ $json.subject }}",
+            "status": "={{ $json.msg_status }}",
+            "attachments": "={{ $json.attachment_count }}",
+            "execution_id": "={{ $execution.id }}"
+          },
+          "matchingColumns": [
+            "message_id"
+          ],
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sender",
+              "displayName": "sender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "attachments",
+              "displayName": "attachments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "message_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.message_id }}"
+            }
+          ]
+        }
+      },
+      "id": "message-009",
+      "name": "Upsert message",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1920,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $('Sender decision').first().json.allowed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "message-010",
+      "name": "Sender allowed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Sender decision').first();\nreturn [{ json: ctx.json, binary: ctx.binary }];"
+      },
+      "id": "message-011",
+      "name": "Restore after claim",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// One item per attachment; invalid ones are flagged (reject) and still go to the file workflow, which logs them.\nconst ctx = $input.first();\nconst s = ctx.json.settings;\nconst okExt = String(s.allowed_extensions || '').split(',').map(x => x.trim().toLowerCase());\nconst maxBytes = Number(s.max_attachment_mb || 15) * 1024 * 1024;\nconst base = { message_id: ctx.json.message_id, sender: ctx.json.sender, subject: ctx.json.subject,\n               received_at: ctx.json.received_at, settings: s, origin: 'attachment' };\nconst bin = ctx.binary || {};\nconst keys = Object.keys(bin);\nif (!keys.length) return [{ json: { ...base, filename: '(no attachments)', kind: 'file', reject: true, exception: null,\n  trail: [{ stage: 'fanout', level: 'info', event: 'no_attachments', detail: '' }] } }];\nconst out = [];\nfor (const k of keys) {\n  const b = bin[k];\n  const filename = b.fileName || k;\n  const ext = (filename.split('.').pop() || '').toLowerCase();\n  const size = (await this.helpers.getBinaryDataBuffer(0, k)).length;\n  const item = { ...base, filename, ext, size, kind: ext === 'zip' ? 'zip' : 'file', reject: false, exception: null, trail: [] };\n  if (!okExt.includes(ext)) { item.reject = true; item.kind = 'file';\n    item.exception = { code: 'unsupported_format', severity: 'medium', detail: filename + ' (.' + ext + ') is not allowed' };\n    item.trail.push({ stage: 'fanout', level: 'warn', event: 'unsupported_format', detail: filename }); }\n  else if (size > maxBytes) { item.reject = true; item.kind = 'file';\n    item.exception = { code: 'file_too_large', severity: 'medium', detail: filename + ' is ' + size + ' bytes' };\n    item.trail.push({ stage: 'fanout', level: 'warn', event: 'file_too_large', detail: filename }); }\n  const bdata = item.kind === 'zip' ? { ...b, mimeType: 'application/zip', fileExtension: 'zip' } : b;\n  out.push({ json: item, binary: item.reject ? undefined : { data: bdata } });\n}\nreturn out;"
+      },
+      "id": "message-012",
+      "name": "Fan out attachments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "z",
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "zip",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "zip"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "file"
+        }
+      },
+      "id": "message-013",
+      "name": "File or ZIP",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "decompress",
+        "binaryPropertyName": "data",
+        "outputPrefix": "file_"
+      },
+      "id": "message-014",
+      "name": "Unzip",
+      "type": "n8n-nodes-base.compression",
+      "typeVersion": 1.1,
+      "position": [
+        2880,
+        -120
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Single-level ZIP only: nested archives and oversize/odd archives reject the whole archive.\nconst s = $('Sender decision').first().json.settings;\nconst okExt = String(s.allowed_extensions || '').split(',').map(x => x.trim().toLowerCase());\nconst maxEntries = Number(s.max_zip_entries || 50), maxBytes = Number(s.max_attachment_mb || 15) * 1024 * 1024;\nconst src = $('Fan out attachments').all().filter(i => i.json.kind === 'zip');\nconst out = [];\nlet n = 0;\nfor (const item of $input.all()) {\n  const parent = (src[n++] || src[0]).json;\n  const base = { message_id: parent.message_id, sender: parent.sender, subject: parent.subject, received_at: parent.received_at, settings: s };\n  const bin = item.binary || {};\n  const keys = Object.keys(bin).filter(k => k.startsWith('file_'));\n  const names = keys.map(k => bin[k].fileName || k);\n  const rej = (code, detail) => out.push({ json: { ...base, filename: parent.filename, ext: 'zip', origin: 'attachment', reject: true,\n      exception: { code, severity: 'medium', detail }, trail: [{ stage: 'zip', level: 'warn', event: code, detail }] } });\n  const files = keys.map((k, i) => [k, names[i]]).filter(([k, nm]) => !nm.endsWith('/'));\n  if (!files.length) { rej('invalid_archive', parent.filename + ' contains no files'); continue; }\n  if (files.length > maxEntries) { rej('archive_too_large', parent.filename + ' has ' + files.length + ' entries'); continue; }\n  const nested = files.find(([k, nm]) => nm.toLowerCase().endsWith('.zip'));\n  if (nested) { rej('nested_archive', parent.filename + ' contains ' + nested[1]); continue; }\n  for (const [k, nm] of files) {\n    const filename = nm.split('/').pop();\n    const ext = (filename.split('.').pop() || '').toLowerCase();\n    const size = (await this.helpers.getBinaryDataBuffer(0, k)).length;\n    const it = { ...base, filename, ext, size, origin: 'zip:' + parent.filename, reject: false, exception: null, trail: [] };\n    if (!okExt.includes(ext) || size > maxBytes) {\n      it.reject = true;\n      it.exception = { code: !okExt.includes(ext) ? 'unsupported_format' : 'file_too_large', severity: 'medium', detail: filename + ' in ' + parent.filename };\n      it.trail.push({ stage: 'zip', level: 'warn', event: it.exception.code, detail: it.exception.detail });\n      out.push({ json: it });\n    } else out.push({ json: it, binary: { data: bin[k] } });\n  }\n}\nreturn out;"
+      },
+      "id": "message-015",
+      "name": "ZIP entries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const s = $('Sender decision').first().json.settings;\nconst src = $('Fan out attachments').all().filter(i => i.json.kind === 'zip');\nreturn $input.all().map((item, i) => {\n  const p = (src[i] || src[0]).json;\n  const detail = p.filename + ' could not be opened: ' + (item.json.error?.message || item.json.error || 'unknown');\n  return { json: { message_id: p.message_id, sender: p.sender, subject: p.subject, received_at: p.received_at, settings: s,\n    filename: p.filename, ext: 'zip', origin: 'attachment', reject: true,\n    exception: { code: 'invalid_archive', severity: 'medium', detail },\n    trail: [{ stage: 'zip', level: 'warn', event: 'invalid_archive', detail }] } };\n});"
+      },
+      "id": "message-016",
+      "name": "Invalid ZIP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3120,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "value": "wfFile0000000001",
+          "mode": "id"
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "id": "message-017",
+      "name": "Process file",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        3400,
+        0
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4bUgrIe2Q5tjDC0w"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "message_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Restore msg').first().json.message_id }}"
+            }
+          ]
+        },
+        "returnAll": true,
+        "options": {}
+      },
+      "id": "message-018",
+      "name": "Get exceptions",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3640,
+        0
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Restore msg').first().json;\nconst n = $('Get exceptions').all().filter(r => r.json.id).length;\nreturn [{ json: { ...ctx, msg_status: n ? 'done_with_exceptions' : 'done', exception_count: n,\n  trail: [{ stage: 'intake', level: n ? 'warn' : 'info', event: 'message_finished', detail: 'exceptions=' + n }] } }];"
+      },
+      "id": "message-019",
+      "name": "Final status",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "LKnaWgZb5xEZkMkV"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "message_id": "={{ $json.message_id }}",
+            "received_at": "={{ $json.received_at }}",
+            "sender": "={{ $json.sender }}",
+            "subject": "={{ $json.subject }}",
+            "status": "={{ $json.msg_status }}",
+            "attachments": "={{ $json.attachment_count }}",
+            "execution_id": "={{ $execution.id }}"
+          },
+          "matchingColumns": [
+            "message_id"
+          ],
+          "schema": [
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "received_at",
+              "displayName": "received_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sender",
+              "displayName": "sender",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "attachments",
+              "displayName": "attachments",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {},
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "message_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.message_id }}"
+            }
+          ]
+        }
+      },
+      "id": "message-020",
+      "name": "Upsert final status",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const src = $('Sender decision').isExecuted ? $('Sender decision').first() : $('Message decision').first();\nconst j = src.json, ts = new Date().toISOString();\nreturn (j.trail || []).map(t => ({ json: { ts, execution_id: String($execution.id), message_id: j.message_id, sha256: '',\n  stage: t.stage, level: t.level, event: t.event, detail: String(t.detail || '').slice(0, 1000) } }));"
+      },
+      "id": "message-021",
+      "name": "Audit rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "EF0cBf9uZB5HaXIc"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $json.ts }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "message_id": "={{ $json.message_id }}",
+            "sha256": "={{ $json.sha256 }}",
+            "stage": "={{ $json.stage }}",
+            "level": "={{ $json.level }}",
+            "event": "={{ $json.event }}",
+            "detail": "={{ $json.detail }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ts",
+              "displayName": "ts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sha256",
+              "displayName": "sha256",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "level",
+              "displayName": "level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "event",
+              "displayName": "event",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "message-022",
+      "name": "Write audit",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Unknown sender with attachments = something a person should look at (mail without attachments stays audit-only).\nconst j = $('Sender decision').first().json;\nif (!(j.attachment_count > 0)) return [];\nreturn [{ json: { ts: new Date().toISOString(), execution_id: String($execution.id), message_id: j.message_id, filename: j.subject || '(no subject)',\n  sha256: '', code: 'sender_not_allowed', severity: 'medium', detail: j.sender + ' sent ' + j.attachment_count + ' attachment(s); nothing was processed', status: 'open' } }];"
+      },
+      "id": "message-023",
+      "name": "Unknown sender row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "4bUgrIe2Q5tjDC0w"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ts": "={{ $json.ts }}",
+            "execution_id": "={{ $json.execution_id }}",
+            "message_id": "={{ $json.message_id }}",
+            "filename": "={{ $json.filename }}",
+            "sha256": "={{ $json.sha256 }}",
+            "code": "={{ $json.code }}",
+            "severity": "={{ $json.severity }}",
+            "detail": "={{ $json.detail }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "ts",
+              "displayName": "ts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "date",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_id",
+              "displayName": "execution_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_id",
+              "displayName": "message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "filename",
+              "displayName": "filename",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sha256",
+              "displayName": "sha256",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "code",
+              "displayName": "code",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "message-024",
+      "name": "Insert exception",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2640,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const j = $('Sender decision').first().json;\nconst s = j.settings || {};\nif (!(j.attachment_count > 0) || !s.slack_webhook_url) return [];\nconst link = s.form_url ? s.form_url + '?' + encodeURIComponent('Sender email') + '=' + encodeURIComponent(j.sender) : '';\nreturn [{ json: { slack_url: s.slack_webhook_url, text: [':no_entry: *E-mail from an unknown sender*', '*From:* ' + j.sender, '*Subject:* ' + (j.subject || '(no subject)'),\n  '*Attachments:* ' + j.attachment_count + ' (not opened, not processed)',\n  '*What happened:* The sender is not on the allowed list, so the e-mail was ignored for safety.',\n  '*What to do:* If you know this sender, ' + (link ? '<' + link + '|add them here>' : 'add them to the Senders list') + ' and ask them to send the e-mail again.',\n  '_Technical: sender_not_allowed, execution ' + $execution.id + '_'].join('\\n') } }];"
+      },
+      "id": "message-025",
+      "name": "Unknown sender text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slack_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: $json.text }) }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "message-026",
+      "name": "Slack alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        560
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Load settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load settings": {
+      "main": [
+        [
+          {
+            "node": "Restore msg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore msg": {
+      "main": [
+        [
+          {
+            "node": "Get message row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get message row": {
+      "main": [
+        [
+          {
+            "node": "Message decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message decision": {
+      "main": [
+        [
+          {
+            "node": "Already processed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Already processed?": {
+      "main": [
+        [
+          {
+            "node": "Audit rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get sender",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get sender": {
+      "main": [
+        [
+          {
+            "node": "Sender decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sender decision": {
+      "main": [
+        [
+          {
+            "node": "Upsert message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert message": {
+      "main": [
+        [
+          {
+            "node": "Sender allowed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sender allowed?": {
+      "main": [
+        [
+          {
+            "node": "Restore after claim",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Audit rows",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Unknown sender row",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Unknown sender text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore after claim": {
+      "main": [
+        [
+          {
+            "node": "Fan out attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unknown sender row": {
+      "main": [
+        [
+          {
+            "node": "Insert exception",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unknown sender text": {
+      "main": [
+        [
+          {
+            "node": "Slack alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit rows": {
+      "main": [
+        [
+          {
+            "node": "Write audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fan out attachments": {
+      "main": [
+        [
+          {
+            "node": "File or ZIP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "File or ZIP": {
+      "main": [
+        [
+          {
+            "node": "Unzip",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Unzip": {
+      "main": [
+        [
+          {
+            "node": "ZIP entries",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Invalid ZIP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ZIP entries": {
+      "main": [
+        [
+          {
+            "node": "Process file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invalid ZIP": {
+      "main": [
+        [
+          {
+            "node": "Process file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process file": {
+      "main": [
+        [
+          {
+            "node": "Get exceptions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get exceptions": {
+      "main": [
+        [
+          {
+            "node": "Final status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final status": {
+      "main": [
+        [
+          {
+            "node": "Upsert final status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "wfError000000001"
+  },
+  "active": false,
+  "versionId": "message-v1"
+}
